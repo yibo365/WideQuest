@@ -14,6 +14,12 @@ enum UISnapshot {
         let lang = L10n.isEnglish ? "en" : "zh"
         // final home (RecordViewFinal): panel open / closed, library, then faked states
         let d = UserDefaults.standard, panelBefore = d.object(forKey: "customPanelOpen") as? Bool ?? true
+        // README shots: `-qsSnapshotPreset landscape` (RecordPreset id) and `-qsSnapshotSize 1280x820` (points)
+        let savedSettings = m.settings
+        if let id = d.string(forKey: "qsSnapshotPreset"), let p = RecordPreset.all.first(where: { $0.id == id }) { m.apply(p) }
+        if let sz = d.string(forKey: "qsSnapshotSize")?.split(separator: "x").compactMap({ Double($0) }), sz.count == 2 {
+            mainWindow()?.setContentSize(NSSize(width: sz[0], height: sz[1]))
+        }
         if only == nil || only == "home" {
             for (name, open) in [("record", true), ("record-collapsed", false)] {
                 d.set(open, forKey: "customPanelOpen"); m.section = .record
@@ -46,6 +52,7 @@ enum UISnapshot {
             m.settings = saved
         }
         d.set(panelBefore, forKey: "customPanelOpen")
+        if d.string(forKey: "qsSnapshotPreset") != nil { m.settings = savedSettings }
         if only == nil || only == "settings" {
             for t in SettingsTab.allCases {
                 m.settingsTab = t

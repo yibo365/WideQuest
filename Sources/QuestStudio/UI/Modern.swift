@@ -466,12 +466,21 @@ struct RecordOptions: View {
                 .pickerStyle(.segmented).labelsHidden()
             }
             OptionGroup(title: tr("视野"), note: m.settings.stereo ? tr("3D 只有标准视野，两只眼都录。") : m.settings.framing.shortNote) {
-                Picker("", selection: Binding(get: { m.settings.effectiveFraming }, set: { m.setFraming($0) })) {
-                    Text(tr("标准")).tag(Framing.wide)
-                    Text(tr("超广角")).tag(Framing.ultra)
+                if m.settings.stereo {
+                    // a disabled segmented picker draws its selected label almost invisible → plain fixed row
+                    HStack(spacing: 6) {
+                        Image(systemName: "lock.fill").font(.system(size: 10)).foregroundStyle(.secondary)
+                        Text(tr("标准"))
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(0.06)))
+                } else {
+                    Picker("", selection: Binding(get: { m.settings.effectiveFraming }, set: { m.setFraming($0) })) {
+                        Text(tr("标准")).tag(Framing.wide)
+                        Text(tr("超广角")).tag(Framing.ultra)
+                    }
+                    .pickerStyle(.segmented).labelsHidden()
                 }
-                .pickerStyle(.segmented).labelsHidden()
-                .disabled(m.settings.stereo)
                 if !m.settings.stereo {
                     Picker("", selection: Binding(get: { m.settings.eyeSide }, set: { m.setEyeSide($0) })) {
                         ForEach(EyeSide.allCases) { Text($0.label).tag($0) }
@@ -607,7 +616,7 @@ struct LatestClipButton: View {
             Button { m.section = .library } label: {
                 HStack(spacing: 8) {
                     Group {
-                        if let t = m.thumbs[c.url] { Image(nsImage: t).resizable().scaledToFill() } else { Color.black.opacity(0.3) }
+                        if let t = m.latestThumb { Image(nsImage: t).resizable().scaledToFill() } else { Color.black.opacity(0.3) }
                     }
                     .frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(0.15)))

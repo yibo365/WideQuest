@@ -110,7 +110,11 @@ final class AppModel: ObservableObject {
     static let autoStopOptions = [0, 1, 3, 5, 10, 30]
     private var recordingSerial = 0
 
-    var latestThumb: NSImage? { clips.first.flatMap { thumbs[$0.url] } }
+    var latestThumb: NSImage? {
+        // debug (README screenshots): `-qsHeroImage <file>` shows that picture instead of the newest clip
+        if let p = UserDefaults.standard.string(forKey: "qsHeroImage"), let img = NSImage(contentsOfFile: p) { return img }
+        return clips.first.flatMap { thumbs[$0.url] }
+    }
     var recordingSince: Date? { if case .recording(let d) = phase { return d }; return nil }
 
     let remoteToken: String
