@@ -124,3 +124,7 @@ Bug found + fixed: the second framing switch while casting reported “头显没
 - `-qsSnapshotUI` captures: home (final layout: panel open + collapsed) / 左右 (a) / 上下 (stacked) / 卡片 (b) × 录制 / 文件库, settings tabs, zh + en; states each of the 5 presets, landscape, 3D, recording (faked phase), no headset (faked empty device list).
 - Branch build on the headset through the API: cast 9:16 → 720×1280 @60 live; record → 2160×3840 @60, 4 s; cast off.
 - Not tested: real mouse clicks (display asleep), video inside the new viewfinder.
+
+### 2026-12-02 — 3D with passthrough (headset on a desk, nobody wearing it)
+- App 3D preset (native 4128×2208 @60): passthrough is in the file, left/right are real separate views (near objects shift a lot between eyes), 59.8 fps, 51 Mbps, ≈29 px black seam between the eyes. A head-locked black rectangle with the gaze dot sat in the centre the whole time (all panels `isSleeping=true` while the headset is idle; force-stopping `com.oculus.igvr` didn't remove it) — re-test worn.
+- Manual 3D ultra (`fov 32`, `eye 2`, 4096×2048, crop props 0): each eye's picture sits in its own square; black outer edges plus a ≈22% black band in the middle (x 1593–2503) that the crop props can't remove (they crop the whole frame). The app keeps 3D on the standard framing.

@@ -218,7 +218,7 @@ struct RecordSettings: Codable, Equatable {
     var expectedFps: Int { min(fps, Int(Self.encoderPixelsPerSec / Double(size.w * size.h))) }
     static func bitrateLabel(_ b: Int) -> String { b >= maxBitrate ? tr("极致") : "\(b)M" }
     var summary: String {
-        "\(stereo ? "3D " : "")\(aspect.ratioText) \(size.label) @\(fps) · \(isMax ? "极致 MAX" : "\(bitrateMbps) Mbps") · \(stereo ? "左右眼并排" : "\(framing.label) \(eyeSide.label)")"
+        "\(stereo ? "3D " : "")\(aspect.ratioText) \(size.label) @\(fps) · \(isMax ? tr("极致 MAX") : "\(bitrateMbps) Mbps") · \(stereo ? tr("左右眼并排") : "\(framing.label) \(eyeSide.label)")"
     }
 }
 

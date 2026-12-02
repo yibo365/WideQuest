@@ -25,7 +25,7 @@ The built-in recorder gives you one standard framing (about 80° wide). WideQues
 - **Live preview**: one click shows the headset's cast stream (H.264, up to 4K / 90 fps) in the viewfinder. It uses the same aspect, framing and 3D mode as the recording and keeps running while you record. You can pop it out into its own window or go full screen on any display.
 - **Built-in recorder from the Mac**: start the system recorder from the app (HEVC, up to 8K @30 / 4K @120) and import its clips.
 - **Library**: recordings land in `~/Movies/WideQuest/` or a folder you choose. You can filter them (landscape / portrait / square / 3D) and play them full screen.
-- **Remote page**: start and stop recording from the headset browser or a phone on the same Wi-Fi. Scan the QR code in the app; the link carries a random token.
+- **Remote page**: start and stop recording from the headset browser or a phone on the same Wi-Fi. Scan the QR code in the app; the link carries a random token. The page uses the app's language (Chinese or English).
 - **Connections**: USB is detected automatically. You can switch to Wi-Fi adb with one click, connect by hand, or use a pairing code. Keep-awake while recording, auto-stop timer.
 - **Under the hood**: a log shows every `adb` command the app sends. The UI is in Chinese or English.
 

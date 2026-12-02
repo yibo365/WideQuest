@@ -2,6 +2,14 @@
 // When you add or change a tr("…") string, add its English here; missing keys fall back to Chinese.
 enum English {
     static let table: [String: String] = [
+        "左右眼并排": "both eyes side by side",
+        "极致 MAX": "MAX",
+        "WideQuest 遥控": "WideQuest Remote",
+        "眼睛": "Eye",
+        "最近的录像": "Recent recordings",
+        "连不上 Mac 上的 WideQuest": "Can't reach WideQuest on the Mac",
+        "下载": "Download",
+        "在头显里点了开始后，把浏览器窗口挪开或关小，不然它也会被录进去。": "After you tap start in the headset, move the browser window away or make it small, or it gets recorded too.",
         "类型": "Type",
         "停止录制": "Stop Recording",
         "开始录制": "Start Recording",
