@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quest 取景范围 · 标准 vs 超广角</title>
+<style>
+  :root { --bg: #111214; --panel: #1c1d20; --text: #f2f2f2; --dim: #9a9ca3; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 12px 18px;
+    background: var(--panel); border-bottom: 1px solid #2a2b2f; }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 600; }
+  .group { display: flex; align-items: center; gap: 6px; }
+  .group > span.lab { color: var(--dim); font-size: 12px; margin-right: 2px; }
+  button { font: inherit; color: var(--text); background: #2a2b30; border: 1px solid #3a3b40; border-radius: 8px;
+    padding: 6px 11px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  button:hover { background: #33343a; }
+  button.on { background: color-mix(in srgb, #0a84ff 28%, #1c1d20); border-color: #0a84ff; }
+  button .sw { width: 12px; height: 12px; border-radius: 3px; border: 2px solid currentColor; }
+  button.chip { color: var(--c); }
+  button.chip.on { background: color-mix(in srgb, var(--c) 22%, #1c1d20); border-color: var(--c); }
+  button.chip span.t { color: var(--text); }
+  main { flex: 1; min-height: 0; display: flex; gap: 24px; justify-content: center; align-items: center; padding: 18px; }
+  .stage { position: relative; height: 100%; aspect-ratio: 1 / 1; max-width: 100%; }
+  main.two .stage { height: auto; width: calc(50% - 12px); }
+  .stage img, .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .stage .cap { position: absolute; left: 0; top: -2px; transform: translateY(-100%); font-weight: 600; font-size: 15px; padding-bottom: 6px; }
+  main.one .stage .cap { display: none; }
+  svg rect.box { fill: none; transition: x .45s ease, y .45s ease, width .45s ease, height .45s ease, opacity .3s; }
+  svg text { font-weight: 700; paint-order: stroke; stroke: rgba(0,0,0,.75); stroke-width: 14px; stroke-linejoin: round; }
+  main.cmp { gap: 28px; }
+  main.cmp .stage { height: 100%; }
+  .outs { height: 100%; flex: 1; min-width: 0; max-width: 60%; display: flex; flex-direction: column; gap: 10px; }
+  .outs .row { flex: 1; min-height: 0; display: flex; gap: 22px; align-items: center; justify-content: center; }
+  .outs .row.col { flex-direction: column; }
+  .out { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+  .out .cap2 { font-weight: 600; font-size: 15px; white-space: nowrap; }
+  .out .cap2 small { color: var(--dim); font-weight: 500; margin-left: 6px; }
+  .out svg { display: block; border: 3px solid var(--c); border-radius: 4px; background: #000; }
+  .out.std svg { border-style: dashed; }
+  .gain { font-size: 16px; font-weight: 600; text-align: center; padding: 4px 0 2px; }
+  .gain b { color: #30d158; }
+  main.cmp .stage .cap { display: block; }
+  footer { padding: 8px 18px 12px; color: var(--dim); font-size: 12px; background: var(--panel); border-top: 1px solid #2a2b2f; }
+  footer b { color: var(--text); font-weight: 600; }
+  body.clean header, body.clean footer { display: none; }
+  body.clean main { padding: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Quest 3 取景范围</h1>
+  <div class="group" id="views">
+    <span class="lab">画面</span>
+    <button data-view="cmp">同比例对比</button>
+    <button data-view="0">标准 fov 0</button>
+    <button data-view="32">超广角 fov 32</button>
+    <button data-view="both">并排</button>
+  </div>
+  <div class="group" id="chips"><span class="lab">比例</span></div>
+  <div class="group" id="toggles">
+    <span class="lab">叠加</span>
+    <button data-t="eye">画面边界</button>
+    <button data-t="std">标准范围</button>
+    <button data-t="ghost">标准同比例框</button>
+    <button data-t="dim">暗化框外</button>
+    <button data-t="deg">角度</button>
+    <button data-t="fill" title="对比视图：关 = 按视角同比例（看多出来多少），开 = 两个都铺满（像文件打开那样）">铺满显示</button>
+  </div>
+  <div class="group">
+    <button id="play">▶ 轮播</button>
+    <button id="all">全选</button>
+    <button id="none">清空</button>
+    <button id="clean">隐藏控件 (H)</button>
+  </div>
+</header>
+<main class="one" id="main"></main>
+<footer><div id="info"></div><div style="margin-top:4px">快捷键：C 同比例对比 · L 铺满显示 · 1–6 比例 · F 切换画面 · B 并排 · E 边界 · S 标准范围 · G 同比例框 · D 暗化 · A 角度 · P 轮播 · H 隐藏控件　·　链接参数：?view=cmp|0|32|both&amp;cmp=9:16&amp;on=16:9,9:16&amp;dim=1&amp;clean=1</div></footer>
+
+<script>
+// All geometry in pixels of a 3840×3840 headset canvas, LEFT eye, measured 12-02 on a Quest 3
+// (docs/capture-internals.md, WideQuest UltraWide.plan). fov 0 frames: the long side always spans the same
+// ≈80°, other aspects are centre crops. fov 0 square inside the fov 32 canvas: centre 0.5662 (833–3007).
+const IMG0 = "fov0.jpg", IMG32 = "fov32.jpg";   // build.py inlines these
+const S = 3840, C = S / 2;
+const STD_IN_32 = 2174 / 3840;                       // fov 0 frame → fov 32 canvas scale (same request size)
+const F0 = (S / 2) / Math.tan(40 * Math.PI / 180);   // focal length in fov 0 canvas px (long side ≈ 80°)
+const F32 = F0 * STD_IN_32;
+// eye picture in a square fov 32 frame (right eye; left = mirrored in x), + 1% inset like the app
+const EYE = { x0: .217, x1: .965, y0: .139, y1: .947 }, INSET = .01;
+
+const ASPECTS = [
+  { id: "16:9", ratio: 16 / 9, color: "#00d0ff", name: "16:9 横屏" },
+  { id: "9:16", ratio: 9 / 16, color: "#ff5ad9", name: "9:16 竖屏" },
+  { id: "1:1", ratio: 1, color: "#ffd60a", name: "1:1 方形" },
+  { id: "4:3", ratio: 4 / 3, color: "#32d74b", name: "4:3" },
+  { id: "3:4", ratio: 3 / 4, color: "#ff9f0a", name: "3:4 竖" },
+  { id: "native", ratio: null, color: "#bf8cff", name: "原生（整只眼）" },
+];
+const NATIVE_RATIO = 2064 / 2208;   // one eye's render, used for 原生 at fov 0
+
+function eyeBox(eye = 0) {          // fov 32 picture box, px, with the app's inset
+  let x0 = (EYE.x0 + INSET) * S, x1 = (EYE.x1 - INSET) * S;
+  if (eye === 0) [x0, x1] = [S - x1, S - x0];
+  return { x0, x1, y0: (EYE.y0 + INSET) * S, y1: (EYE.y1 - INSET) * S };
+}
+function rawEyeBox(eye = 0) {
+  let x0 = EYE.x0 * S, x1 = EYE.x1 * S;
+  if (eye === 0) [x0, x1] = [S - x1, S - x0];
+  return { x: x0, y: EYE.y0 * S, w: x1 - x0, h: (EYE.y1 - EYE.y0) * S };
+}
+// same as Swift UltraWide.plan(source: 3840, ratio:, eye:)
+function ultraRect(ratio, eye = 0) {
+  const b = eyeBox(eye), bw = b.x1 - b.x0, bh = b.y1 - b.y0;
+  let w = bw, h = bh;
+  if (ratio) { if (bw / bh > ratio) w = bh * ratio; else h = bw / ratio; }
+  const wi = Math.floor(w / 2) * 2, hi = Math.floor(h / 2) * 2;
+  const place = (size, lo, hi2) => Math.round(Math.min(Math.max(C - size / 2, lo), hi2 - size));
+  return { x: place(wi, b.x0, b.x1), y: place(hi, b.y0, b.y1), w: wi, h: hi, out: `${wi}×${hi}` };
+}
+function stdRect(ratio) {           // in the fov 0 canvas
+  const r = ratio ?? NATIVE_RATIO;
+  const w = r >= 1 ? S : S * r, h = r >= 1 ? S / r : S;
+  const out = ratio ? `${Math.round(w)}×${Math.round(h)}` : "2064×2208";
+  return { x: C - w / 2, y: C - h / 2, w, h, out };
+}
+function stdIn32(r) {               // fov 0 rect mapped into the fov 32 canvas
+  const k = STD_IN_32;
+  return { x: C + (r.x - C) * k, y: C + (r.y - C) * k, w: r.w * k, h: r.h * k };
+}
+function degPair(r, f) {
+  const a = (p) => Math.atan((p - C) / f) * 180 / Math.PI;
+  return [a(r.x + r.w) - a(r.x), a(r.y + r.h) - a(r.y)];
+}
+function degrees(r, f) {
+  const a = (p) => Math.atan((p - C) / f) * 180 / Math.PI;
+  return `${Math.round(a(r.x + r.w) - a(r.x))}°×${Math.round(a(r.y + r.h) - a(r.y))}°`;
+}
+
+// ---- state ----
+const st = { view: "cmp", cmp: "16:9", fill: false, on: new Set(["16:9", "9:16", "1:1"]), eye: true, std: true, ghost: false, dim: false, deg: true };
+let playTimer = null;
+
+const main = document.getElementById("main");
+function stageHTML(kind) {
+  return `<div class="stage" data-kind="${kind}">
+    <div class="cap">${kind === "0" ? "标准取景 fov 0（4K，左眼）" : "超广角 fov 32 原始画布（4K，左眼）"}</div>
+    <img src="${kind === "0" ? IMG0 : IMG32}" alt="">
+    <svg viewBox="0 0 ${S} ${S}" xmlns="http://www.w3.org/2000/svg"></svg></div>`;
+}
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  parent.appendChild(e); return e;
+}
+
+function draw(svg, kind) {
+  svg.innerHTML = "";
+  const sel = ASPECTS.filter(a => st.on.has(a.id));
+  const rects = sel.map(a => {
+    const r = kind === "0" ? stdRect(a.ratio) : ultraRect(a.ratio);
+    return { a, r, f: kind === "0" ? F0 : F32 };
+  });
+  // dim outside the selected rects
+  if (st.dim && rects.length) {
+    const defs = el("defs", {}, svg), m = el("mask", { id: "m" + kind }, defs);
+    el("rect", { x: 0, y: 0, width: S, height: S, fill: "white" }, m);
+    rects.forEach(({ r }) => el("rect", { x: r.x, y: r.y, width: r.w, height: r.h, fill: "black" }, m));
+    el("rect", { x: 0, y: 0, width: S, height: S, fill: "rgba(0,0,0,.62)", mask: `url(#m${kind})` }, svg);
+  }
+  const labels = [];
+  const label = (text, x, y, color, size = 78) => {
+    // push down until it doesn't overlap an earlier label
+    const h = size * 1.45, w = [...text].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x2e80 ? 1.0 : 0.62), 0) * size + 30;
+    while (labels.some(l => x < l.x + l.w && x + w > l.x && y < l.y + l.h && y + h > l.y)) y += h;
+    labels.push({ x, y, w, h });
+    const t = el("text", { x, y: y + size, fill: color, "font-size": size }, svg); t.textContent = text;
+  };
+  if (kind === "32" && st.eye) {
+    const b = rawEyeBox();
+    el("rect", { class: "box", x: b.x, y: b.y, width: b.w, height: b.h, stroke: "#fff", "stroke-width": 10, "stroke-dasharray": "48 30" }, svg);
+    label(`画面边界（整只眼 ${degrees(b, F32)}）`, b.x + 10, b.y + b.h + 14, "#fff", 64);
+  }
+  if (kind === "32" && st.std) {
+    const r = stdIn32({ x: 0, y: 0, w: S, h: S });
+    el("rect", { class: "box", x: r.x, y: r.y, width: r.w, height: r.h, stroke: "#bbb", "stroke-width": 9, "stroke-dasharray": "30 22" }, svg);
+    label("标准取景范围", r.x + 18, r.y + r.h - 96, "#ccc", 60);
+  }
+  if (kind === "32" && st.ghost) {
+    rects.forEach(({ a }) => {
+      const r = stdIn32(stdRect(a.ratio));
+      el("rect", { class: "box", x: r.x, y: r.y, width: r.w, height: r.h, stroke: a.color, "stroke-width": 8, "stroke-dasharray": "16 16", opacity: .85 }, svg);
+    });
+  }
+  rects.forEach(({ a, r }) => {
+    el("rect", { class: "box", x: r.x, y: r.y, width: r.w, height: r.h, stroke: a.color, "stroke-width": 16 }, svg);
+  });
+  rects.forEach(({ a, r, f }) => {
+    label(`${a.id === "native" ? "原生" : a.id}  ${r.out}${st.deg ? "  " + degrees(r, f) : ""}`, r.x + 22, r.y + 18, a.color);
+  });
+}
+
+// ---- 同比例对比: one aspect, standard vs ultra-wide ----
+function renderCmp() {
+  const a = ASPECTS.find(x => x.id === st.cmp) || ASPECTS[0];
+  const u = ultraRect(a.ratio), s0 = stdRect(a.ratio), s32 = stdIn32(s0);
+  const [uh, uv] = degPair(u, F32), [sh, sv] = degPair(s0, F0);
+  const nm = a.id === "native" ? "原生" : a.id;
+  main.className = "cmp"; main.dataset.kinds = "cmp";
+  main.innerHTML = `<div class="stage" data-kind="32"><div class="cap">超广角原始画布：<span style="color:${a.color}">实线 = 超广角 ${nm}</span>，虚线 = 标准 ${nm}</div>
+      <img src="${IMG32}" alt=""><svg viewBox="0 0 ${S} ${S}" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    <div class="outs"><div class="row"></div><div class="gain"></div></div>`;
+  // left: canvas with both rects
+  const svg = main.querySelector(".stage svg");
+  if (st.dim) {
+    const defs = el("defs", {}, svg), m = el("mask", { id: "mc" }, defs);
+    el("rect", { x: 0, y: 0, width: S, height: S, fill: "white" }, m);
+    el("rect", { x: u.x, y: u.y, width: u.w, height: u.h, fill: "black" }, m);
+    el("rect", { x: 0, y: 0, width: S, height: S, fill: "rgba(0,0,0,.62)", mask: "url(#mc)" }, svg);
+  }
+  if (st.eye) { const b = rawEyeBox(); el("rect", { class: "box", x: b.x, y: b.y, width: b.w, height: b.h, stroke: "#fff", "stroke-width": 8, "stroke-dasharray": "48 30", opacity: .6 }, svg); }
+  el("rect", { class: "box", x: s32.x, y: s32.y, width: s32.w, height: s32.h, stroke: a.color, "stroke-width": 12, "stroke-dasharray": "34 22" }, svg);
+  el("rect", { class: "box", x: u.x, y: u.y, width: u.w, height: u.h, stroke: a.color, "stroke-width": 18 }, svg);
+  const t1 = el("text", { x: u.x + 24, y: u.y + 96, fill: a.color, "font-size": 80 }, svg); t1.textContent = `超广角 ${nm}  ${Math.round(uh)}°×${Math.round(uv)}°`;
+  const t2 = el("text", { x: s32.x + 20, y: s32.y + s32.h - 30, fill: a.color, "font-size": 64 }, svg); t2.textContent = `标准 ${nm}  ${Math.round(sh)}°×${Math.round(sv)}°`;
+  // right: the two files, same angle scale (or both filled)
+  const row = main.querySelector(".outs .row"), outs = main.querySelector(".outs");
+  const landscape = u.w / u.h > 1.15;
+  row.classList.toggle("col", landscape);
+  const W = outs.clientWidth, H = outs.clientHeight - 60, capH = 30, gap = 22;
+  // sizes in fov 32 canvas px (same angular scale)
+  const su = { w: u.w, h: u.h }, ss = st.fill ? { w: u.w, h: u.h } : { w: s32.w, h: s32.h };
+  const k = landscape ? Math.min(W / Math.max(su.w, ss.w), (H - 2 * capH - gap) / (su.h + ss.h))
+                      : Math.min((W - gap) / (su.w + ss.w), (H - capH) / Math.max(su.h, ss.h));
+  const pane = (cls, title, sub, vb, img, w, h, extra = "") =>
+    `<div class="out ${cls}" style="--c:${a.color}"><div class="cap2">${title}<small>${sub}</small></div>
+     <svg viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${Math.round(w)}" height="${Math.round(h)}" preserveAspectRatio="none">
+       <image href="${img}" x="0" y="0" width="${S}" height="${S}"/>${extra}</svg></div>`;
+  // ultra pane shows where the standard frame was (dashed), in fov 32 coords
+  const ghost = `<rect x="${s32.x}" y="${s32.y}" width="${s32.w}" height="${s32.h}" fill="none" stroke="${a.color}" stroke-width="${4 / k}" stroke-dasharray="${14 / k} ${9 / k}" opacity=".95"/>`;
+  row.innerHTML =
+    pane("std", `标准 ${nm}`, `文件 ${s0.out} · ${Math.round(sh)}°×${Math.round(sv)}°`, s0, IMG0, ss.w * k, ss.h * k) +
+    pane("ultra", `超广角 ${nm}`, `文件 ${u.out} · ${Math.round(uh)}°×${Math.round(uv)}°`, u, IMG32, su.w * k, su.h * k, st.fill ? "" : ghost);
+  main.querySelector(".gain").innerHTML = `超广角多看到：水平 <b>+${Math.round(uh - sh)}°</b>，垂直 <b>+${Math.round(uv - sv)}°</b>` +
+    (st.fill ? "（铺满显示：两个都按自己的画面大小）" : "（按视角同比例显示，虚线 = 标准的范围）");
+  document.querySelectorAll("#views button").forEach(b => b.classList.toggle("on", b.dataset.view === st.view));
+  document.querySelectorAll("#chips button").forEach(b => b.classList.toggle("on", b.dataset.id === a.id));
+  document.querySelectorAll("#toggles button").forEach(b => b.classList.toggle("on", !!st[b.dataset.t]));
+  document.getElementById("info").innerHTML = `<span style="color:${a.color}">■</span> <b>${a.name}</b>　标准 ${Math.round(sh)}°×${Math.round(sv)}°（文件 ${s0.out}）→ 超广角 ${Math.round(uh)}°×${Math.round(uv)}°（文件 ${u.out}）。`
+    + "标准的长边约 80°；超广角在这只眼的整幅画面里取最大的一块（以正前方为中心）。左眼示例：靠鼻子一侧（右边）超广角和标准几乎齐平，多出来的主要在外侧、上面和下面。";
+}
+
+function render() {
+  if (st.view === "cmp") return renderCmp();
+  const both = st.view === "both";
+  main.className = both ? "two" : "one";
+  const kinds = both ? ["0", "32"] : [st.view];
+  if (main.dataset.kinds !== kinds.join()) { main.innerHTML = kinds.map(stageHTML).join(""); main.dataset.kinds = kinds.join(); }
+  main.querySelectorAll(".stage").forEach(s => draw(s.querySelector("svg"), s.dataset.kind));
+  document.querySelectorAll("#views button").forEach(b => b.classList.toggle("on", b.dataset.view === st.view));
+  document.querySelectorAll("#chips button").forEach(b => b.classList.toggle("on", st.on.has(b.dataset.id)));
+  document.querySelectorAll("#toggles button").forEach(b => b.classList.toggle("on", !!st[b.dataset.t]));
+  document.getElementById("play").classList.toggle("on", !!playTimer);
+  info();
+}
+
+function info() {
+  const rows = ASPECTS.filter(a => st.on.has(a.id)).map(a => {
+    const s0 = stdRect(a.ratio), u = ultraRect(a.ratio);
+    return `<span style="color:${a.color}">■</span> <b>${a.name}</b>　标准 ${degrees(s0, F0)}（文件 ${s0.out}）→ 超广角 ${degrees(u, F32)}（文件 ${u.out}）`;
+  });
+  document.getElementById("info").innerHTML = (rows.length ? rows.join("　·　") + "<br>" : "") +
+    "标准：长边永远约 80°，其他比例从正中间切。超广角：在这只眼的画面（白虚线）里取最大的一块，以正前方为中心、碰到边就停。文件尺寸按 4K 档。";
+}
+
+// ---- controls ----
+const chips = document.getElementById("chips");
+ASPECTS.forEach((a, i) => {
+  const b = document.createElement("button");
+  b.className = "chip"; b.dataset.id = a.id; b.style.setProperty("--c", a.color);
+  b.innerHTML = `<span class="sw"></span><span class="t">${a.id === "native" ? "原生" : a.id}</span>`;
+  b.title = `${a.name}（快捷键 ${i + 1}）`;
+  b.onclick = () => { stopPlay(); if (st.view === "cmp") st.cmp = a.id; else st.on.has(a.id) ? st.on.delete(a.id) : st.on.add(a.id); render(); };
+  chips.appendChild(b);
+});
+document.querySelectorAll("#views button").forEach(b => b.onclick = () => { st.view = b.dataset.view; render(); });
+document.querySelectorAll("#toggles button").forEach(b => b.onclick = () => { st[b.dataset.t] = !st[b.dataset.t]; render(); });
+document.getElementById("all").onclick = () => { stopPlay(); ASPECTS.forEach(a => st.on.add(a.id)); render(); };
+document.getElementById("none").onclick = () => { stopPlay(); st.on.clear(); render(); };
+document.getElementById("clean").onclick = () => document.body.classList.toggle("clean");
+
+// 轮播: one aspect at a time, outside dimmed (for screen recordings)
+function stopPlay() { if (playTimer) { clearInterval(playTimer); playTimer = null; } }
+function startPlay() {
+  let i = 0; st.dim = true;
+  const step = () => { const id = ASPECTS[i % ASPECTS.length].id; if (st.view === "cmp") st.cmp = id; else st.on = new Set([id]); i++; render(); };
+  step(); playTimer = setInterval(step, 2200); render();
+}
+document.getElementById("play").onclick = () => { playTimer ? stopPlay() : startPlay(); render(); };
+
+addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k >= "1" && k <= "6") { const a = ASPECTS[+k - 1]; stopPlay(); if (st.view === "cmp") st.cmp = a.id; else st.on.has(a.id) ? st.on.delete(a.id) : st.on.add(a.id); }
+  else if (k === "c") st.view = "cmp";
+  else if (k === "l") st.fill = !st.fill;
+  else if (k === "f") st.view = st.view === "0" ? "32" : "0";
+  else if (k === "b") st.view = st.view === "both" ? "0" : "both";
+  else if (k === "e") st.eye = !st.eye;
+  else if (k === "s") st.std = !st.std;
+  else if (k === "g") st.ghost = !st.ghost;
+  else if (k === "d") st.dim = !st.dim;
+  else if (k === "a") st.deg = !st.deg;
+  else if (k === "p") { playTimer ? stopPlay() : startPlay(); }
+  else if (k === "h") { document.body.classList.toggle("clean"); return; }
+  else return;
+  render();
+});
+
+// URL presets for recordings, e.g. ?view=32&on=16:9,9:16&dim=1&clean=1
+const q = new URLSearchParams(location.search);
+if (q.get("view")) st.view = q.get("view");
+if (q.get("on") !== null) st.on = new Set(q.get("on").split(",").filter(Boolean));
+if (q.get("cmp")) st.cmp = q.get("cmp");
+for (const t of ["eye", "std", "ghost", "dim", "deg", "fill"]) if (q.get(t) !== null) st[t] = q.get(t) === "1";
+if (q.get("clean") === "1") document.body.classList.add("clean");
+addEventListener("resize", () => { if (st.view === "cmp") render(); });
+render();
+</script>
+</body>
+</html>
