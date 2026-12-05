@@ -163,23 +163,43 @@ struct Headset {
 
     // MARK: files on the headset (MediaStore works for every user, /storage/emulated/<U> does not)
 
-    struct RemoteVideo { let id: String; let name: String; let size: Int64; let path: String }
+    struct RemoteVideo: Identifiable, Hashable {
+        let id: String; let name: String; let size: Int64; let path: String
+        var durationMs: Int64? = nil; var width: Int? = nil; var height: Int? = nil
+        var added: Date? = nil; var modified: Date? = nil
+        /// Oculus/VideoShots = the headset's own recorder (Meta button + trigger, or 系统录屏 here)
+        var isSystem: Bool { path.hasPrefix("Oculus/VideoShots") }
+        /// recording start: Casting_Video_<ms>.mp4 carries it, else MediaStore's date_added
+        var started: Date? {
+            if name.hasPrefix("Casting_Video_"), let ms = Double(name.dropFirst(14).prefix { $0.isNumber }) { return Date(timeIntervalSince1970: ms / 1000) }
+            return added
+        }
+    }
 
     func listVideos(user: Int, whereClause: String, limit: Int = 10) async -> [RemoteVideo] {
-        let cmd = "content query --user \(user) --uri content://media/external/video/media --projection _id:_display_name:_size:relative_path --where \"\(whereClause)\" --sort 'date_added DESC'"
+        let cmd = "content query --user \(user) --uri content://media/external/video/media --projection _id:_display_name:_size:relative_path:duration:width:height:date_added:date_modified --where \"\(whereClause)\" --sort 'date_added DESC'"
         let r = await adb.shell(device, cmd, timeout: 20, log: false)
         var out: [RemoteVideo] = []
         for line in r.out.split(separator: "\n") where line.hasPrefix("Row:") {
             func field(_ k: String) -> String? {
                 guard let range = line.range(of: " \(k)=") else { return nil }
                 let rest = line[range.upperBound...]
-                return String(rest.split(separator: ",", maxSplits: 1).first ?? "")
+                let v = String(rest.split(separator: ",", maxSplits: 1).first ?? "")
+                return v == "NULL" ? nil : v
             }
             guard let id = field("_id"), let name = field("_display_name") else { continue }
-            out.append(RemoteVideo(id: id, name: name, size: Int64(field("_size") ?? "") ?? 0, path: field("relative_path") ?? ""))
+            func date(_ k: String) -> Date? { field(k).flatMap(Double.init).map { Date(timeIntervalSince1970: $0) } }
+            out.append(RemoteVideo(id: id, name: name, size: Int64(field("_size") ?? "") ?? 0, path: field("relative_path") ?? "",
+                                   durationMs: field("duration").flatMap { Int64($0) }, width: field("width").flatMap { Int($0) },
+                                   height: field("height").flatMap { Int($0) }, added: date("date_added"), modified: date("date_modified")))
             if out.count >= limit { break }
         }
         return out
+    }
+
+    /// everything the pull window offers: cast recordings (Documents/Casting_Video_*) + system recordings (Oculus/VideoShots)
+    func listRecordings(user: Int) async -> [RemoteVideo] {
+        await listVideos(user: user, whereClause: "_display_name LIKE 'Casting_Video%' OR relative_path LIKE 'Oculus/VideoShots%'", limit: 2000)
     }
 
     /// Newest Casting_Video whose name timestamp is not older than `sinceMs`.
@@ -195,10 +215,12 @@ struct Headset {
         await listVideos(user: user, whereClause: "relative_path LIKE 'Oculus/VideoShots%'", limit: 1).first
     }
 
-    func pull(_ v: RemoteVideo, user: Int, to dest: URL) async -> ShellResult {
+    /// exec-out (not `shell`): binary-safe; a `shell` pipe stopped at 1.03 of 2.19 GB (12-03). Timeout scales
+    /// with size (Wi-Fi can be ~3 MB/s: 4.7 GB ≈ 26 min).
+    func pull(_ v: RemoteVideo, user: Int, to dest: URL, cancel: ShellCancel? = nil) async -> ShellResult {
         await adb.run(port: device.port, serial: device.serial,
                       ["exec-out", "content", "read", "--user", String(user), "--uri", "content://media/external/video/media/\(v.id)"],
-                      timeout: 900, stdoutFile: dest)
+                      timeout: max(900, Double(v.size) / 1_500_000), stdoutFile: dest, cancel: cancel)
     }
 
     // MARK: system recorder (MetaCam, Meta button + trigger) — startable from adb once

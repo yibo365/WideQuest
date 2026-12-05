@@ -192,7 +192,7 @@ struct GeneralSettingsSections: View {
             if Library.customFolderMissing {
                 Text(tr("选的文件夹现在找不到（移动硬盘没插？），暂时存到默认的 \((Library.defaultFolder.path as NSString).abbreviatingWithTildeInPath)")).font(.caption).foregroundStyle(.orange)
             }
-            Button(tr("拉取头显里最新一条内录")) { Task { await m.pullLatest(system: false) } }
+            Button(tr("从头显选择拉取…")) { m.openPullSheet() }
                 .disabled(m.device == nil || m.phase != .idle)
         }
 
@@ -231,7 +231,7 @@ struct SystemRecorderSection: View {
                     .disabled(m.device == nil || m.sysPhase != .idle)
             }
             LabeledContent(tr("头显当前设置"), value: m.sysConfig ?? tr("系统默认"))
-            Button(tr("导入头显里最新的系统录屏")) { Task { await m.pullLatest(system: true) } }
+            Button(tr("从头显选择拉取…")) { m.openPullSheet() }
                 .disabled(m.device == nil || m.phase != .idle || m.sysPhase != .idle)
         } header: { Text(tr("系统录屏（Meta 键 + 扳机那个）")) } footer: {
             Text(tr("系统录屏和内录的“标准”取景一样（水平约 80°）、只有单眼，没有超广角，但编码是 HEVC，最高能到 8K。实测：8K @30、5K @60、4K @90（120 要头显切 120 Hz，应用会自动切）。录完自动拉回 Mac。“只写入设置”后在头显里按 Meta 键 + 扳机录也是这个画质；头显重启后复位。"))

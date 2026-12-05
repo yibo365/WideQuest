@@ -75,6 +75,18 @@ struct MainRoot: View {
         }
         .id(m.uiLanguage)   // rebuild every view in the new language
         .frame(minWidth: 980, minHeight: 680)
+        .sheet(isPresented: $m.showPullSheet) { PullSheet().environmentObject(m) }
+        .task {
+            // debug: `--args -qsPullSheet 1` opens the pull window
+            guard UserDefaults.standard.bool(forKey: "qsPullSheet") else { return }
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            m.openPullSheet()
+            // debug: `-qsPullTest <id>` then pulls that MediaStore id (tests the pull without clicking)
+            if let id = UserDefaults.standard.string(forKey: "qsPullTest") {
+                while m.remoteLoading || m.remoteFiles.isEmpty { try? await Task.sleep(nanoseconds: 300_000_000) }
+                await m.pullSelected([id])
+            }
+        }
         .task { await RootView.snapshotHeroIfAsked(m) }
         .task { await UISnapshot.runIfAsked(m, setVariant: { variantRaw = $0.rawValue }, openSettings: { openSettings() }) }
         .task {

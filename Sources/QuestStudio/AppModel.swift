@@ -15,6 +15,8 @@ enum Phase: Equatable {
 struct PlayerRequest: Equatable {
     let url: URL
     let time: CMTime
+    /// false = a normal resizable window (library "在窗口中播放"), true = straight to full screen
+    var fullScreen = true
     let id = UUID()   // same clip again → still a new request
 }
 
@@ -99,6 +101,16 @@ final class AppModel: ObservableObject {
     @Published var pairCode = ""
     @Published var connectHost = ""
     @Published var lastClip: URL?
+    /// pull window (从头显选择拉取): headset recordings, progress, per-file result
+    @Published var showPullSheet = false
+    @Published var remoteFiles: [Headset.RemoteVideo] = []
+    @Published var remoteLoading = false
+    @Published var remoteError: String?
+    @Published var pullProgress: PullProgress?
+    @Published var pullOutcome: [String: PullOutcome] = [:]
+    /// local copies parked in 待修复/ (pulled but not playable), by headset name
+    @Published var repairSources: Set<String> = []
+    var pullCancel: ShellCancel?
     /// debug: `--args -qsSection library` opens that page (screenshots without clicking)
     @Published var section: NavSection? = NavSection(rawValue: UserDefaults.standard.string(forKey: "qsSection") ?? "") ?? .record
     @Published var settingsTab: SettingsTab = .general
@@ -132,7 +144,19 @@ final class AppModel: ObservableObject {
     private var castUser = 0
     private var castSent: CastConfig?
     private var castUpdate: Task<Void, Never>?
-    var castConfig: CastConfig { CastConfig(record: settings, cast: castSettings) }
+    /// The cast service only writes sound into a recording while a cast layer is ACTIVE (StreamingManager drops
+    /// audio samples for inactive layers, and AppAudioCapture starts only in startReceivingFrames — 12-02 night,
+    /// capture-internals "Recording audio"). So a recording without the preview opens a small background cast
+    /// first (`castForAudio`) and closes it afterwards.
+    private var castForAudio = false
+    var castConfig: CastConfig {
+        var c = CastConfig(record: settings, cast: castSettings)
+        if castForAudio {
+            c.scale = min(c.scale, 960 / Double(max(c.layer.w, c.layer.h)))
+            c.bitrateMbps = min(c.bitrateMbps, 4)
+        }
+        return c
+    }
 
     var device: Device? { devices.first { $0.id == selectedID && $0.isReady } }
     var headset: Headset? { device.map { Headset(adb: adb, device: $0) } }
@@ -349,6 +373,7 @@ final class AppModel: ObservableObject {
             let dest = Library.folder.appendingPathComponent("system-" + v.name)
             _ = await h.pull(v, user: sysUser, to: dest)
             if let i = await Library.info(dest) {
+                Library.markSource(dest, v.name)
                 message = tr("已保存 \(dest.lastPathComponent)：\(i.summary)"); lastClip = dest
                 sysPhase = .idle; refreshLibrary(); return
             }
@@ -399,6 +424,16 @@ final class AppModel: ObservableObject {
         if keepAwake { _ = await h.keepAwake(true) }
         recUser = await h.currentUser()
         recSettings = settings
+        // no preview running → background cast so the recording gets the headset's sound
+        if !cast.isOn || castUser != recUser {
+            if cast.isOn { await stopCast() }
+            castForAudio = true
+            message = tr("正在准备声音…")
+            await startCast(forRecording: true)
+            for _ in 0..<40 where cast != .live { try? await Task.sleep(nanoseconds: 200_000_000) }
+            if cast != .live { log("background cast for audio didn't connect; recording without it") }
+            message = tr("正在开始…")
+        }
         let live = cast.isOn && castUser == recUser
         if live, castSent != castConfig { await pushCastConfig() }   // layer must be the recording size
         let r = await h.startCastRecording(settings, user: recUser, recast: live ? castConfig : nil)
@@ -417,13 +452,25 @@ final class AppModel: ObservableObject {
         } else {
             phase = .idle
             message = tr("开始失败：\(r.out.suffix(200))")
+            await endAudioCast()
         }
+    }
+
+    /// close the background cast a recording opened for its sound (the user's own preview stays on)
+    private func endAudioCast() async {
+        guard castForAudio else { return }
+        castForAudio = false
+        let keep = message   // keep "已保存 …", not "投屏已停止"
+        if cast.isOn { await stopCast() } else { castSent = nil }
+        message = keep
     }
 
     func stopRecording() async {
         guard phase.isRecording, let h = headset else { return }
         phase = .finishing
         message = tr("已停止，正在等头显写完文件…")
+        // the background cast stays until the file is pulled: tearing the streamer down right after
+        // STOP_RECORDING could cut the file short
         _ = await h.stopCastRecording(user: recUser, keepRefresh: cast.isOn && castConfig.fps > 90)
         let s = recSettings
         let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"
@@ -444,13 +491,14 @@ final class AppModel: ObservableObject {
             message = tr("正在拉回 Mac（\(v.size / 1_000_000) MB）…")
             _ = await h.pull(v, user: recUser, to: dest)
             info = await Library.info(dest)
-            if info != nil { break }
+            if info != nil { Library.markSource(dest, v.name); break }
         }
         guard let final = info else {
             phase = .idle
             message = tr("停止了，但文件没拉成功（头显 Documents/ 里应该还在）。下次开始会先重启头显的录制服务")
             await h.markCastServiceStale()
             try? FileManager.default.removeItem(at: dest)
+            await endAudioCast()
             refreshLibrary(); return
         }
         let out = dest
@@ -460,6 +508,7 @@ final class AppModel: ObservableObject {
         let mismatch = abs(final.width - asked.w) > tol || abs(final.height - asked.h) > tol
         message = tr("已保存 \(out.lastPathComponent)：\(final.summary)") + (mismatch ? tr("（请求的是 \(asked.label)，头显实际给了 \(final.width)×\(final.height)）") : "")
         lastClip = out
+        await endAudioCast()
         phase = .idle
         refreshLibrary()
     }
@@ -473,7 +522,7 @@ final class AppModel: ObservableObject {
         message = tr("正在拉回 \(v.name)…")
         let dest = Library.folder.appendingPathComponent((system ? "system-" : "") + v.name)
         _ = await h.pull(v, user: user, to: dest)
-        if let i = await Library.info(dest) { message = tr("已保存 \(dest.lastPathComponent)：\(i.summary)"); lastClip = dest }
+        if let i = await Library.info(dest) { Library.markSource(dest, v.name); message = tr("已保存 \(dest.lastPathComponent)：\(i.summary)"); lastClip = dest }
         else { message = tr("拉取失败或文件不完整"); try? FileManager.default.removeItem(at: dest) }
         phase = .idle
         refreshLibrary()
@@ -483,9 +532,10 @@ final class AppModel: ObservableObject {
 
     func toggleCast() async { cast.isOn ? await stopCast() : await startCast() }
 
-    func startCast() async {
+    /// `forRecording`: the background cast startRecording opens for the sound (phase is already .starting)
+    func startCast(forRecording: Bool = false) async {
         guard !cast.isOn, let h = headset else { return }
-        guard phase == .idle else { message = tr("录制中不能开始投屏（会打断录制），先停止录制"); return }
+        guard phase == .idle || forRecording else { message = tr("录制中不能开始投屏（会打断录制），先停止录制"); return }
         if castReceiver == nil {
             let r = CastReceiver(port: castPort, preview: livePreview)
             r.onEvent = { [weak self] e in self?.castEvent(e) }

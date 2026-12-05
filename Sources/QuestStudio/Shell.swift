@@ -9,8 +9,17 @@ struct ShellResult {
 
 /// Runs an external program (adb) without a shell. stdout can go straight to a file
 /// (used for `adb exec-out content read`, which streams a whole video).
+/// Lets a caller stop a running command (the pull window's 停止).
+final class ShellCancel: @unchecked Sendable {
+    private let lock = NSLock()
+    private var process: Process?
+    private(set) var cancelled = false
+    func attach(_ p: Process) { lock.lock(); process = p; let c = cancelled; lock.unlock(); if c { p.terminate() } }
+    func cancel() { lock.lock(); cancelled = true; let p = process; lock.unlock(); if p?.isRunning == true { p?.terminate() } }
+}
+
 enum Shell {
-    static func run(_ exe: String, _ args: [String], timeout: TimeInterval = 60, stdoutFile: URL? = nil) async -> ShellResult {
+    static func run(_ exe: String, _ args: [String], timeout: TimeInterval = 60, stdoutFile: URL? = nil, cancel: ShellCancel? = nil) async -> ShellResult {
         await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
                 let p = Process()
@@ -27,7 +36,7 @@ enum Shell {
                 }
                 p.standardError = errPipe
                 p.standardInput = FileHandle.nullDevice
-                do { try p.run() } catch {
+                do { try p.run(); cancel?.attach(p) } catch {
                     cont.resume(returning: ShellResult(code: -1, out: "\(error.localizedDescription)"))
                     return
                 }

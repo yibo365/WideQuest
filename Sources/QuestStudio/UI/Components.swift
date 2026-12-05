@@ -381,34 +381,64 @@ struct CastWindowView: View {
     }
 }
 
-/// Clip player in its own window, opened full screen from the library.
+/// Clip player in its own window, opened from the library: a resizable window that keeps the clip's shape
+/// ("在窗口中播放", like the cast window) or straight to full screen. Esc leaves full screen, then closes.
 struct PlayerWindowView: View {
     @EnvironmentObject var m: AppModel
     @State private var player: AVPlayer?
     @State private var window: NSWindow?
+    @State private var hover = false
+
+    var ratio: CGFloat {
+        guard let u = m.playerRequest?.url, let i = m.clipInfo[u], i.height > 0 else { return 16 / 9 }
+        return CGFloat(i.width) / CGFloat(i.height)
+    }
 
     var body: some View {
         ZStack {
             Color.black
             if let player { PlayerView(player: player) }
         }
-        .frame(minWidth: 480, minHeight: 270)
+        .overlay(alignment: .topTrailing) {
+            if hover {
+                OverlayIconButton(icon: isFull ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                                  help: isFull ? tr("退出全屏（Esc）") : tr("全屏")) { window?.toggleFullScreenPrimary() }
+                    .padding(12).transition(.opacity)
+            }
+        }
+        .onHover { h in withAnimation(.easeOut(duration: 0.2)) { hover = h } }
+        .frame(minWidth: 320, minHeight: 200)
         .background(WindowAccessor(onWindow: { w in
             window = w
             w.makeFullScreenPrimary()
-            full(w)
+            show(w)
         }, onEsc: { w in
             if w.styleMask.contains(.fullScreen) { w.toggleFullScreenPrimary() } else { w.close() }
         }))
         .onAppear { load() }
-        .onChange(of: m.playerRequest) { _, _ in load(); if let w = window { full(w) } }
+        .onChange(of: m.playerRequest) { _, _ in load(); if let w = window { show(w) } }
         .onDisappear { player?.pause(); player = nil }
         .navigationTitle(m.playerRequest?.url.lastPathComponent ?? tr("播放"))
     }
 
-    func full(_ w: NSWindow) {
+    var isFull: Bool { window?.styleMask.contains(.fullScreen) ?? false }
+
+    func show(_ w: NSWindow) {
         w.makeKeyAndOrderFront(nil)
-        if !w.styleMask.contains(.fullScreen) { w.toggleFullScreenPrimary() }
+        if m.playerRequest?.fullScreen ?? true {
+            if !w.styleMask.contains(.fullScreen) { w.toggleFullScreenPrimary() }
+            return
+        }
+        if w.styleMask.contains(.fullScreen) { w.toggleFullScreenPrimary() }
+        // window mode: the clip's shape, at most ~70% of the screen, no black bars
+        // the content view runs under the title bar: add its height so the picture itself has the clip's shape
+        let bar = max(0, (w.contentView?.frame.height ?? 0) - w.contentLayoutRect.height)
+        let vis = (w.screen ?? NSScreen.main)?.visibleFrame.size ?? NSSize(width: 1440, height: 900)
+        var cw = min(vis.width * 0.7, 1280.0), ch = cw / ratio
+        if ch > vis.height * 0.75 - bar { ch = vis.height * 0.75 - bar; cw = ch * ratio }
+        w.contentAspectRatio = NSSize(width: cw, height: ch + bar)
+        w.setContentSize(NSSize(width: cw.rounded(), height: (ch + bar).rounded()))
+        w.center()
     }
 
     func load() {

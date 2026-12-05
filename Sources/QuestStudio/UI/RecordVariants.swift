@@ -76,7 +76,7 @@ struct RecordPreset: Identifiable, Equatable {
         RecordPreset(id: "ultra", title: tr("最大视野"), subtitle: tr("一只眼看到的全部"), icon: "viewfinder",
                      aspect: .native, stereo: false, framing: .ultra),
         RecordPreset(id: "stereo", title: tr("3D 视频"), subtitle: tr("左右眼，VR 里看"), icon: "vision.pro",
-                     aspect: .native, stereo: true, framing: .wide, size: VideoSize(w: 4128, h: 2208)),
+                     aspect: .r1x1, stereo: true, framing: .wide, size: VideoSize(w: 5120, h: 2560)),
     ]}
 
     /// the settings this pick produces (other fields as in `base`)

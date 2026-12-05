@@ -32,13 +32,13 @@ final class ADB {
     }
 
     @discardableResult
-    func run(port: Int = 5037, serial: String? = nil, _ args: [String], timeout: TimeInterval = 60, stdoutFile: URL? = nil, log: Bool = true) async -> ShellResult {
+    func run(port: Int = 5037, serial: String? = nil, _ args: [String], timeout: TimeInterval = 60, stdoutFile: URL? = nil, log: Bool = true, cancel: ShellCancel? = nil) async -> ShellResult {
         guard let path else { return ShellResult(code: -1, out: tr("找不到 adb")) }
         var full = ["-P", String(port)]
         if let serial { full += ["-s", serial] }
         full += args
         if log { onCommand?("adb " + full.map { $0.contains(" ") ? "'\($0)'" : $0 }.joined(separator: " ")) }
-        return await Shell.run(path, full, timeout: timeout, stdoutFile: stdoutFile)
+        return await Shell.run(path, full, timeout: timeout, stdoutFile: stdoutFile, cancel: cancel)
     }
 
     @discardableResult
